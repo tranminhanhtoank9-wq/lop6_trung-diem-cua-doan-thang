@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Khởi động: Cắt Sô-cô-la tìm Trung Điểm</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap');
+
+        body {
+            font-family: 'Nunito', sans-serif;
+            background-color: #FFF8E1;
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* Chocolate Styling - Cập nhật thành một khối liền mạch, không có lưới chia sẵn */
+        .choco-texture {
+            background: linear-gradient(180deg, #5D4037 0%, #4E342E 30%, #3E2723 100%);
+            border-radius: 8px;
+            box-shadow: inset 0 2px 4px rgba(255,255,255,0.1), inset 0 -4px 8px rgba(0,0,0,0.6), 0 8px 15px rgba(0,0,0,0.3);
+            border: 1px solid #2d1916;
+        }
+
+        #choco-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            height: 100px;
+            margin: 0 auto;
+            cursor: crosshair;
+        }
+
+        #full-choco {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+        }
+
+        /* Cutting Line */
+        #cut-line {
+            position: absolute;
+            top: -15px;
+            bottom: -15px;
+            width: 4px;
+            background-color: #ef4444; /* Red line */
+            box-shadow: 0 0 8px #ef4444;
+            transform: translateX(-50%);
+            display: none;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .knife-icon {
+            position: absolute;
+            top: -45px;
+            left: -12px;
+            font-size: 32px;
+            color: #475569;
+            filter: drop-shadow(2px 4px 2px rgba(0,0,0,0.3));
+        }
+
+        /* Split Pieces */
+        #pieces-container {
+            display: none;
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            justify-content: space-between;
+            transition: opacity 1s ease-in-out;
+        }
+
+        .piece {
+            height: 100%;
+            position: relative;
+            transition: transform 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .piece-left { transform-origin: left center; border-radius: 8px 0 0 8px; border-right: none;}
+        .piece-right { transform-origin: right center; border-radius: 0 8px 8px 0; border-left: none;}
+
+        .split-anim-left { transform: translateX(-20px); }
+        .split-anim-right { transform: translateX(20px); }
+
+        /* Ruler */
+        #ruler {
+            width: 100%;
+            max-width: 600px;
+            height: 40px;
+            margin: 15px auto 0;
+            background-color: #fde68a;
+            border: 1px solid #d97706;
+            border-radius: 4px;
+            position: relative;
+            display: none;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .ruler-mark {
+            position: absolute;
+            bottom: 0;
+            width: 1px;
+            background-color: #d97706;
+        }
+        .ruler-mark.large { height: 20px; width: 2px; }
+        .ruler-mark.medium { height: 12px; }
+        .ruler-mark.small { height: 6px; }
+        .ruler-number {
+            position: absolute;
+            top: 2px;
+            transform: translateX(-50%);
+            font-size: 12px;
+            font-weight: bold;
+            color: #92400e;
+        }
+
+        /* Label */
+        .piece-label {
+            position: absolute;
+            bottom: -35px;
+            width: 100%;
+            text-align: center;
+            font-weight: bold;
+            color: #5D4037;
+            font-size: 1.1rem;
+            opacity: 0;
+            transition: opacity 0.5s ease 0.5s;
+        }
+        .show-label .piece-label { opacity: 1; }
+
+        /* Confetti animation */
+        @keyframes floatDown {
+            0% { transform: translateY(-20px) rotate(0deg); opacity: 1;}
+            100% { transform: translateY(100vh) rotate(360deg); opacity: 0;}
+        }
+        .confetti {
+            position: fixed;
+            width: 12px;
+            height: 12px;
+            top: -10px;
+            z-index: 50;
+        }
+
+        /* Math Model Animation Styles */
+        #math-model {
+            opacity: 0;
+            transition: opacity 1.5s ease-in-out;
+        }
+        .math-tick {
+            transform: translate(-50%, -50%) rotate(20deg);
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col items-center justify-center min-h-screen p-4">
+
+    <!-- Header -->
+    <div class="text-center mb-8 max-w-2xl">
+        <h1 class="text-4xl font-black text-amber-900 mb-4 drop-shadow-sm">Trò chơi: Cắt Sô-cô-la</h1>
+        <p class="text-lg text-amber-800 bg-amber-100 p-4 rounded-xl shadow-inner border border-amber-200" id="instruction-text">
+            Em hãy chia <b>thanh sô-cô-la này thành 2 phần bằng nhau</b> để chia đều cho 2 bạn nhé! <br>
+            <i>(Trượt chuột lên thanh sô-cô-la và click để cắt)</i>
+        </p>
+    </div>
+
+    <!-- Game Area -->
+    <div class="w-full max-w-2xl bg-white p-8 rounded-2xl shadow-xl border-2 border-amber-100 relative">
+        
+        <div id="choco-wrapper">
+            <!-- The intact chocolate bar -->
+            <div id="full-choco" class="choco-texture"></div>
+            
+            <!-- Hover cutting line -->
+            <div id="cut-line">
+                <div class="knife-icon">🔪</div>
+            </div>
+
+            <!-- The sliced pieces -->
+            <div id="pieces-container" class="flex">
+                <div id="piece-left" class="piece choco-texture piece-left">
+                    <div class="piece-label" id="label-left">Phần 1</div>
+                </div>
+                <div id="piece-right" class="piece choco-texture piece-right">
+                    <div class="piece-label" id="label-right">Phần 2</div>
+                </div>
+            </div>
+
+            <!-- Math Model Overlay (Hidden initially) -->
+            <div id="math-model" class="absolute inset-0 z-20 flex items-center pointer-events-none">
+                <!-- Đường thẳng chính -->
+                <div class="relative w-full h-1.5 bg-slate-800">
+                    
+                    <!-- Điểm A (Mút trái) -->
+                    <div class="absolute left-0 top-1/2 transform -translate-y-1/2 -translate-x-1/2 w-4 h-4 bg-slate-800 rounded-full border-2 border-white shadow-md">
+                        <div class="absolute -top-8 left-1/2 transform -translate-x-1/2 text-2xl font-black text-slate-800">A</div>
+                    </div>
+                    
+                    <!-- Điểm M (Trung điểm) -->
+                    <div class="absolute left-1/2 top-1/2 transform -translate-y-1/2 -translate-x-1/2 w-5 h-5 bg-red-600 rounded-full border-2 border-white shadow-md z-30">
+                        <div class="absolute -top-9 left-1/2 transform -translate-x-1/2 text-3xl font-black text-red-600 drop-shadow-md animate-bounce">M</div>
+                    </div>
+
+                    <!-- Điểm B (Mút phải) -->
+                    <div class="absolute right-0 top-1/2 transform -translate-y-1/2 translate-x-1/2 w-4 h-4 bg-slate-800 rounded-full border-2 border-white shadow-md">
+                        <div class="absolute -top-8 left-1/2 transform -translate-x-1/2 text-2xl font-black text-slate-800">B</div>
+                    </div>
+
+                    <!-- Kí hiệu bằng nhau // -->
+                    <div class="absolute left-1/4 top-1/2 text-slate-800 font-bold text-2xl math-tick">||</div>
+                    <div class="absolute left-3/4 top-1/2 text-slate-800 font-bold text-2xl math-tick">||</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Simulated Ruler -->
+        <div id="ruler"></div>
+
+        <!-- Controls & Feedback -->
+        <div class="mt-16 flex flex-col items-center">
+            
+            <!-- Feedback Message -->
+            <div id="feedback" class="text-xl font-bold mb-6 text-center h-16 flex flex-col justify-center opacity-0 transition-opacity">
+                <!-- Text injected via JS -->
+            </div>
+
+            <!-- Buttons -->
+            <div class="flex gap-4">
+                <button id="btn-ruler" class="px-6 py-3 bg-amber-400 hover:bg-amber-500 text-amber-900 font-bold rounded-lg shadow-md transition transform hover:scale-105 active:scale-95 flex items-center gap-2">
+                    📏 <span id="ruler-btn-text">Hiện thước đo</span>
+                </button>
+                <button id="btn-reset" class="px-6 py-3 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold rounded-lg shadow-md transition transform hover:scale-105 active:scale-95 hidden">
+                    🔄 Chơi lại
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden Lesson Conclusion Box -->
+    <div id="lesson-conclusion" class="max-w-2xl w-full bg-blue-50 border-2 border-blue-400 p-8 rounded-2xl mt-8 shadow-xl hidden transform translate-y-4 transition duration-700">
+        <div class="flex items-center justify-center gap-3 mb-6">
+            <span class="text-3xl">🎯</span>
+            <h2 class="text-3xl font-black text-blue-900 uppercase tracking-wide">Định nghĩa cần nhớ</h2>
+            <span class="text-3xl">🎯</span>
+        </div>
+        
+        <div class="bg-white p-6 rounded-xl shadow-inner border border-blue-100">
+            <p class="text-xl text-slate-700 mb-4">
+                Điểm <strong class="text-red-600 text-2xl">M</strong> là <strong class="text-blue-700 text-2xl">trung điểm của đoạn thẳng AB</strong> khi thỏa mãn 2 điều kiện sau:
+            </p>
+            <ul class="space-y-4">
+                <li class="flex items-start gap-3">
+                    <div class="flex-shrink-0 w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold border border-blue-300">1</div>
+                    <div class="text-xl text-slate-800 font-semibold">
+                        M nằm giữa A và B <br>
+                        <span class="text-base text-slate-500 font-normal italic">(Hay M thuộc đoạn thẳng AB)</span>
+                    </div>
+                </li>
+                <li class="flex items-start gap-3">
+                    <div class="flex-shrink-0 w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold border border-blue-300">2</div>
+                    <div class="text-xl text-slate-800 font-semibold">
+                        MA = MB <br>
+                        <span class="text-base text-slate-500 font-normal italic">(Điểm M cách đều 2 mút A và B)</span>
+                    </div>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const wrapper = document.getElementById('choco-wrapper');
+        const fullChoco = document.getElementById('full-choco');
+        const cutLine = document.getElementById('cut-line');
+        const piecesContainer = document.getElementById('pieces-container');
+        const pLeft = document.getElementById('piece-left');
+        const pRight = document.getElementById('piece-right');
+        const labelLeft = document.getElementById('label-left');
+        const labelRight = document.getElementById('label-right');
+        const mathModel = document.getElementById('math-model');
+        
+        const feedback = document.getElementById('feedback');
+        const btnReset = document.getElementById('btn-reset');
+        const btnRuler = document.getElementById('btn-ruler');
+        const ruler = document.getElementById('ruler');
+        const rulerBtnText = document.getElementById('ruler-btn-text');
+        const lessonConclusion = document.getElementById('lesson-conclusion');
+
+        let isCut = false;
+        let rulerVisible = false;
+
+        // Build the Ruler
+        function buildRuler() {
+            ruler.innerHTML = '';
+            for(let i = 0; i <= 10; i++) {
+                const mark = document.createElement('div');
+                mark.className = 'ruler-mark large';
+                mark.style.left = `${i * 10}%`;
+                
+                const num = document.createElement('div');
+                num.className = 'ruler-number';
+                num.innerText = i;
+                num.style.left = `${i * 10}%`;
+                
+                ruler.appendChild(mark);
+                ruler.appendChild(num);
+
+                if(i < 10) {
+                    const midMark = document.createElement('div');
+                    midMark.className = 'ruler-mark medium';
+                    midMark.style.left = `${i * 10 + 5}%`;
+                    ruler.appendChild(midMark);
+                    
+                    for(let j=1; j<10; j++) {
+                        if(j === 5) continue;
+                        const smMark = document.createElement('div');
+                        smMark.className = 'ruler-mark small';
+                        smMark.style.left = `${i * 10 + j}%`;
+                        ruler.appendChild(smMark);
+                    }
+                }
+            }
+        }
+        buildRuler();
+
+        // Mouse Move for Cutting Line
+        const handleMove = (e) => {
+            if(isCut) return;
+            const rect = wrapper.getBoundingClientRect();
+            let clientX = e.clientX;
+            if(e.touches && e.touches.length > 0) {
+                clientX = e.touches[0].clientX;
+            }
+            let x = clientX - rect.left;
+            
+            // Constrain inside wrapper
+            x = Math.max(0, Math.min(x, rect.width));
+            
+            cutLine.style.display = 'block';
+            cutLine.style.left = `${x}px`;
+        };
+
+        wrapper.addEventListener('mousemove', handleMove);
+        wrapper.addEventListener('touchmove', handleMove, {passive: true});
+
+        wrapper.addEventListener('mouseleave', () => {
+            if(!isCut) cutLine.style.display = 'none';
+        });
+
+        // Click to Cut
+        const handleCut = (e) => {
+            if(isCut) return;
+            isCut = true;
+            cutLine.style.display = 'none';
+
+            const rect = wrapper.getBoundingClientRect();
+            let clientX = e.clientX;
+            if(e.changedTouches && e.changedTouches.length > 0) {
+                clientX = e.changedTouches[0].clientX;
+            }
+            
+            let x = clientX - rect.left;
+            x = Math.max(0, Math.min(x, rect.width));
+            
+            let percent = (x / rect.width) * 100;
+            
+            // Show split pieces
+            fullChoco.style.display = 'none';
+            piecesContainer.style.display = 'flex';
+            
+            pLeft.style.width = `${percent}%`;
+            pRight.style.width = `${100 - percent}%`;
+
+            // Animate split (Tách 2 nửa chocolate)
+            setTimeout(() => {
+                pLeft.classList.add('split-anim-left');
+                pRight.classList.add('split-anim-right');
+                piecesContainer.classList.add('show-label');
+            }, 50);
+
+            // Update Labels
+            const leftVal = (percent / 10).toFixed(1);
+            const rightVal = ((100 - percent) / 10).toFixed(1);
+            labelLeft.innerHTML = `Đoạn 1<br><span class="text-red-600">${leftVal} cm</span>`;
+            labelRight.innerHTML = `Đoạn 2<br><span class="text-blue-600">${rightVal} cm</span>`;
+
+            feedback.style.opacity = '1';
+            btnReset.style.display = 'block';
+
+            // Check Win Condition (Tolerance of 2%)
+            if (percent >= 48 && percent <= 52) {
+                feedback.innerHTML = `<span class="text-green-600 text-2xl">Thật tuyệt vời! Bạn đã tìm đúng điểm chính giữa.</span>`;
+                pLeft.style.width = '50%';
+                pRight.style.width = '50%';
+                labelLeft.innerHTML = `Đoạn 1<br><span class="text-green-600">5.0 cm</span>`;
+                labelRight.innerHTML = `Đoạn 2<br><span class="text-green-600">5.0 cm</span>`;
+                
+                showConfetti();
+                
+                // MÔ HÌNH HÓA TOÁN HỌC (Sau 2.5 giây)
+                setTimeout(() => {
+                    // Làm mờ thanh sô-cô-la
+                    piecesContainer.style.opacity = '0.15';
+                    
+                    // Hiện mô hình đoạn thẳng
+                    mathModel.style.opacity = '1';
+                    
+                    // Ẩn thước kẻ để tập trung vào hình học trừu tượng
+                    if(rulerVisible) btnRuler.click(); 
+
+                    // Hiện bảng Định Nghĩa
+                    lessonConclusion.classList.remove('hidden');
+                    setTimeout(() => {
+                        lessonConclusion.classList.remove('translate-y-4');
+                    }, 100);
+
+                }, 2500);
+
+            } else {
+                feedback.innerHTML = `<span class="text-red-600">Chia chưa đều rồi! Lệch một chút.<br>(${leftVal}cm và ${rightVal}cm). Hãy thử lại nhé!</span>`;
+                // Prompt to use ruler if not active
+                if(!rulerVisible) {
+                    btnRuler.classList.add('animate-bounce');
+                    setTimeout(() => btnRuler.classList.remove('animate-bounce'), 3000);
+                }
+            }
+        };
+
+        wrapper.addEventListener('mousedown', handleCut);
+        wrapper.addEventListener('touchstart', handleCut, {passive: true});
+
+        // Reset Game
+        btnReset.addEventListener('click', () => {
+            isCut = false;
+            
+            // Trả lại độ nét cho sô-cô-la, ẩn mô hình toán học
+            piecesContainer.style.opacity = '1';
+            mathModel.style.opacity = '0';
+            
+            fullChoco.style.display = 'block';
+            piecesContainer.style.display = 'none';
+            pLeft.classList.remove('split-anim-left');
+            pRight.classList.remove('split-anim-right');
+            piecesContainer.classList.remove('show-label');
+            feedback.style.opacity = '0';
+            btnReset.style.display = 'none';
+            
+            lessonConclusion.classList.add('hidden');
+            lessonConclusion.classList.add('translate-y-4');
+        });
+
+        // Toggle Ruler
+        btnRuler.addEventListener('click', () => {
+            rulerVisible = !rulerVisible;
+            if(rulerVisible) {
+                ruler.style.display = 'block';
+                rulerBtnText.innerText = 'Tắt thước đo';
+                btnRuler.classList.replace('bg-amber-400', 'bg-slate-200');
+                btnRuler.classList.replace('text-amber-900', 'text-slate-700');
+            } else {
+                ruler.style.display = 'none';
+                rulerBtnText.innerText = 'Hiện thước đo';
+                btnRuler.classList.replace('bg-slate-200', 'bg-amber-400');
+                btnRuler.classList.replace('text-slate-700', 'text-amber-900');
+            }
+        });
+
+        // Confetti Effect
+        function showConfetti() {
+            const colors = ['#f59e0b', '#ef4444', '#3b82f6', '#10b981', '#8b5cf6'];
+            for(let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti rounded-sm';
+                confetti.style.left = Math.random() * 100 + 'vw';
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.animation = `floatDown ${Math.random() * 2 + 2}s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards`;
+                document.body.appendChild(confetti);
+                
+                setTimeout(() => {
+                    confetti.remove();
+                }, 4000);
+            }
+        }
+    </script>
+</body>
+</html>
